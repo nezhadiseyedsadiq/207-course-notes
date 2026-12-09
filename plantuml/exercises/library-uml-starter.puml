@@ -27,19 +27,88 @@ abstract class Item {
   + getCatalogueNumber() : String
 }
 
-' TODO: add boxes for Book and DVD. What differs between them — a whole class,
-'       or just the value of a loan-period field?
+interface Borrowable {
+  + borrow(member : Member, today : Date) : Loan
+  + isOnLoan() : boolean
+  + placeHold(member : Member) : Hold
+}
 
-' TODO: reference-only items cannot be borrowed at all. Decide how to say that
-'       in the diagram: a subclass, or an interface (e.g. "Borrowable") that
-'       only some items realize?
+abstract class CirculatingItem {
+  - loanPeriodDays : int
+  + borrow(member : Member, today : Date) : Loan
+  + isOnLoan() : boolean
+  + placeHold(member : Member) : Hold
+}
 
-' TODO: add Member and Librarian. What do they have in common? Add the common
-'       supertype if you think one is warranted.
+class Book
+class DVD
+class ReferenceOnlyItem
 
-' TODO: add whatever represents a hold, and connect it to the classes that need
-'       to know about it.
+class Member {
+  - memberNumber : String
+  - lateFee : Money
+  + borrow(item : Borrowable, today : Date) : Loan
+  + requestHold(item : Borrowable) : Hold
+  + clearLateFee() : void
+}
 
-' TODO: add the arrows between all of your types.
+class Librarian {
+  + addItem(catalogue : Catalogue, item : Item) : void
+  + waiveLateFee(member : Member) : void
+}
 
+class Catalogue {
+  + add(item : Item) : void
+  + find(catalogueNumber : String) : Item
+}
+
+class Library {
+  + logIn(memberNumber : String) : Member
+}
+
+class Loan {
+  - dueDate : Date
+}
+
+class Hold
+
+Item <|-- CirculatingItem
+Item <|-- ReferenceOnlyItem
+Borrowable <|.. CirculatingItem
+CirculatingItem <|-- Book
+CirculatingItem <|-- DVD
+Library "1" -- "1" Catalogue
+Library "1" -- "0..*" Member : registered members
+Catalogue "1" -- "0..*" Item : indexed by unique catalogue number
+CirculatingItem "1" -- "0..1" Loan : current loan
+Loan "0..*" --> "1" Member : borrower
+CirculatingItem "1" -- "0..*" Hold : pending holds {ordered}
+Hold "0..*" --> "1" Member : requester
+Librarian ..> Catalogue : adds items
+Librarian ..> Member : waives fees
+
+note right of Book : Loan period = 21 days
+note right of DVD : Loan period = 7 days
+
+' Noun and responsibility decisions:
+' Title, catalogue number, member number and late fee are values. Weeks are
+' units for the loan period. Book and DVD supply different period defaults
+' and inherit the same borrowing behaviour. Borrow uses today and the period
+' to set the due date. A reference-only item has a catalogue entry only.
+' A loan records a borrower and due date. A hold records a request that can
+' outlive the current loan. Member and Librarian are separate roles here:
+' only members require a login or fee balance under this specification.
+' Library looks up the registered member by number. Catalogue enforces
+' catalogue-number uniqueness. Librarian delegates fee clearing to Member.
+
+' Scenario: a member places a hold on an item currently on loan.
+' 1. Library.logIn identifies the Member. Catalogue.find locates the Item.
+' 2. For a Borrowable item, Member.requestHold calls its placeHold method.
+' 3. CirculatingItem.isOnLoan checks whether the current Loan exists.
+'    If there is no current loan, it declines the request without adding a hold.
+' 4. Otherwise CirculatingItem creates a Hold linked to the requesting Member,
+'    appends it to its pending holds and returns it as confirmation.
+' The item owns the current-loan link, so checking a hold needs one lookup.
+' Alternatively Catalogue could index active loans for convenient reporting,
+' but then each borrow, return and hold would need access to that index.
 @enduml
